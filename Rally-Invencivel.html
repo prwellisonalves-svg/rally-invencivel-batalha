@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rally Conquistando o Território 2.0</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #11130e;
+      color: #f3f4f6;
+    }
+    .font-military {
+      font-family: 'Oswald', sans-serif;
+      letter-spacing: 0.04em;
+    }
+    .power-badge {
+      background: linear-gradient(145deg, #c39f49 0%, #a58231 100%);
+      border: 2px solid #1c1917;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    .power-disabled {
+      filter: grayscale(1) brightness(0.45);
+      opacity: 0.55;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOPO -->
+  <header class="bg-[#191c14] border-b border-[#2f3426] sticky top-0 z-30 shadow-lg">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 cursor-pointer" onclick="logoutToLogin()">
+        <!-- LOGO RALLY 2.0 -->
+        <svg width="48" height="42" viewBox="0 0 140 120" class="shrink-0">
+          <circle cx="70" cy="58" r="44" fill="#d6d3c9" stroke="#292524" stroke-width="3"/>
+          <ellipse cx="70" cy="58" rx="22" ry="44" fill="none" stroke="#8a8578" stroke-width="2"/>
+          <ellipse cx="70" cy="58" rx="36" ry="44" fill="none" stroke="#8a8578" stroke-width="1.5"/>
+          <line x1="26" y1="58" x2="114" y2="58" stroke="#8a8578" stroke-width="2"/>
+          <text x="70" y="54" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="38" fill="#1c1917" stroke="#f5f5f4" stroke-width="3" paint-order="stroke">RALLY</text>
+          <rect x="8" y="62" width="124" height="28" rx="3" fill="#b8923a" stroke="#1c1917" stroke-width="2.5"/>
+          <text x="70" y="74" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="11" fill="#1c1917">CONQUISTANDO</text>
+          <text x="70" y="86" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="11" fill="#1c1917">O TERRITÓRIO</text>
+          <rect x="46" y="93" width="48" height="18" rx="4" fill="#1c1917" stroke="#d1a54c" stroke-width="1.5"/>
+          <text x="70" y="106" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="12" fill="#d1a54c">2.0</text>
+        </svg>
+        <div>
+          <h1 class="font-military text-base sm:text-lg font-bold text-[#e5c16c] leading-tight">RALLY CONQUISTANDO O TERRITÓRIO 2.0</h1>
+          <p id="sync-status" class="text-[11px] text-stone-400">● Modo Local (Configure Supabase no ADM)</p>
+        </div>
+      </div>
+
+      <div id="header-session-actions" class="hidden">
+        <button onclick="logoutToLogin()" class="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs font-bold">
+          Sair
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTEÚDO -->
+  <main id="app" class="flex-1 max-w-3xl w-full mx-auto px-4 py-5"></main>
+
+  <!-- MODAL ZOOM DO MAPA -->
+  <div id="map-zoom-modal" class="hidden fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-4" onclick="closeMapZoom()">
+    <button onclick="closeMapZoom()" class="mb-3 px-4 py-1.5 rounded-full bg-stone-800 text-white text-xs font-bold border border-stone-600">
+      Fechar Mapa ✕
+    </button>
+    <img id="zoomed-map-img" src="" alt="Mapa Atualizado Ampliado" class="max-h-[82vh] max-w-full rounded-xl object-contain shadow-2xl" onclick="event.stopPropagation()" />
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DADOS BASE (26 ESTADOS SEM DF, TRIBOS, LOGINS E 6 PODERES DO PDF)
+    // =========================================================================
+    const STATES_NO_DF = [
+      { uf: 'AC', name: 'Acre' },
+      { uf: 'AL', name: 'Alagoas' },
+      { uf: 'AP', name: 'Amapá' },
+      { uf: 'AM', name: 'Amazonas' },
+      { uf: 'BA', name: 'Bahia' },
+      { uf: 'CE', name: 'Ceará' },
+      { uf: 'ES', name: 'Espírito Santo' },
+      { uf: 'GO', name: 'Goiás' },
+      { uf: 'MA', name: 'Maranhão' },
+      { uf: 'MT', name: 'Mato Grosso' },
+      { uf: 'MS', name: 'Mato Grosso do Sul' },
+      { uf: 'MG', name: 'Minas Gerais' },
+      { uf: 'PA', name: 'Pará' },
+      { uf: 'PB', name: 'Paraíba' },
+      { uf: 'PR', name: 'Paraná' },
+      { uf: 'PE', name: 'Pernambuco' },
+      { uf: 'PI', name: 'Piauí' },
+      { uf: 'RJ', name: 'Rio de Janeiro' },
+      { uf: 'RN', name: 'Rio Grande do Norte' },
+      { uf: 'RS', name: 'Rio Grande do Sul' },
+      { uf: 'RO', name: 'Rondônia' },
+      { uf: 'RR', name: 'Roraima' },
+      { uf: 'SC', name: 'Santa Catarina' },
+      { uf: 'SP', name: 'São Paulo' },
+      { uf: 'SE', name: 'Sergipe' },
+      { uf: 'TO', name: 'Tocantins' }
+    ];
+
+    const TRIBES = {
+      aser: {
+        id: 'aser',
+        name: 'Aser',
+        upper: 'ASER',
+        color: '#d1a54c',
+        textDark: true
+      },
+      issacar: {
+        id: 'issacar',
+        name: 'Issacar',
+        upper: 'ISSACAR',
+        color: '#242655',
+        textDark: false
+      },
+      zebulom: {
+        id: 'zebulom',
+        name: 'Zebulom',
+        upper: 'ZEBULOM',
+        color: '#95adb5',
+        textDark: true
+      }
+    };
+
+    const POWERS = [
+      { id: 'bandeira_protecao', name: 'Bandeira de Proteção' },
+      { id: 'ataque_aereo', name: 'Ataque Aéreo' },
+      { id: 'ataque_maritimo', name: 'Ataque Marítimo' },
+      { id: 'bloqueio_bandeiras', name: 'Bloqueio de Bandeiras' },
+      { id: 'reforco_10', name: 'Reforço (+10)' },
+      { id: 'ataque_nuclear', name: 'Ataque Nuclear' }
+    ];
+
+    const LOGINS = {
+      aser123: 'aser',
+      issacar123: 'issacar',
+      zebulom123: 'zebulom',
+      adm123: 'admin'
+    };
+
+    function getTribeLogoSVG(tribeId, size = 56) {
+      if (tribeId === 'aser') {
+        return `
+        <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="56" fill="#d1a54c" stroke="#8f6b22" stroke-width="4"/>
+          <circle cx="60" cy="60" r="45" fill="#e6c875" stroke="#8f6b22" stroke-width="2" stroke-dasharray="3 3"/>
+          <path d="M56 76 C56 64 52 58 46 52 M64 76 C64 62 68 56 75 50 M60 76 L60 44" stroke="#6b4e16" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+          <circle cx="60" cy="36" r="14" fill="#7a5a19"/>
+          <circle cx="45" cy="44" r="11" fill="#7a5a19"/>
+          <circle cx="75" cy="44" r="11" fill="#7a5a19"/>
+          <circle cx="52" cy="30" r="10" fill="#8c681e"/>
+          <circle cx="68" cy="30" r="10" fill="#8c681e"/>
+          <rect x="10" y="68" width="100" height="22" rx="4" fill="#e5c168" stroke="#6b4e16" stroke-width="2"/>
+          <text x="60" y="84" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="17" fill="#5e4310">ASER</text>
+          <text x="60" y="102" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="9" fill="#5e4310">FJU</text>
+        </svg>`;
+      }
+      if (tribeId === 'zebulom') {
+        return `
+        <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="56" fill="#d1a54c" stroke="#8f6b22" stroke-width="4"/>
+          <circle cx="60" cy="60" r="45" fill="#95adb5" stroke="#5b727a" stroke-width="2" stroke-dasharray="3 3"/>
+          <path d="M60 24 L60 64 L36 64 Z" fill="#e8c366"/>
+          <path d="M63 30 L82 64 L63 64 Z" fill="#d9b04c"/>
+          <path d="M32 66 L88 66 L80 73 L40 73 Z" fill="#e8c366"/>
+          <rect x="10" y="68" width="100" height="22" rx="4" fill="#e5c168" stroke="#6b4e16" stroke-width="2"/>
+          <text x="60" y="84" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="16" fill="#5e4310">ZEBULOM</text>
+          <text x="60" y="102" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="9" fill="#f5e1a4">FJU</text>
+        </svg>`;
+      }
+      return `
+      <svg width="${size}" height="${size}" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="56" fill="#d1a54c" stroke="#8f6b22" stroke-width="4"/>
+        <circle cx="60" cy="60" r="45" fill="#242655" stroke="#d1a54c" stroke-width="2" stroke-dasharray="3 3"/>
+        <path d="M46 66 C44 50 52 38 56 26 L61 36 L67 27 L68 40 C75 45 77 56 73 66 Z" fill="#e5c168"/>
+        <circle cx="57" cy="46" r="2.5" fill="#242655"/>
+        <rect x="10" y="68" width="100" height="22" rx="4" fill="#e5c168" stroke="#6b4e16" stroke-width="2"/>
+        <text x="60" y="84" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="16" fill="#5e4310">ISSACAR</text>
+        <text x="60" y="102" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="9" fill="#e5c168">FJU</text>
+      </svg>`;
+    }
+
+    function getPowerSVG(powerId, size = 44) {
+      switch (powerId) {
+        case 'bandeira_protecao':
+          return `<svg width="${size}" height="${size}" viewBox="0 0 100 100">
+            <line x1="26" y1="14" x2="26" y2="88" stroke="#5c3a21" stroke-width="4" stroke-linecap="round"/>
+            <path d="M28 20 Q52 14 78 24 L76 58 Q52 48 28 54 Z" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+            <polygon points="52,25 63,31 61,44 52,50 43,44 41,31" fill="#1e293b"/>
+            <text x="52" y="40" text-anchor="middle" font-size="7" font-weight="bold" fill="#fff">FJU</text>
+          </svg>`;
+        case 'ataque_aereo':
+          return `<svg width="${size}" height="${size}" viewBox="0 0 100 100">
+            <path d="M50 10 L55 32 L85 52 L85 58 L55 50 L54 74 L68 84 L68 89 L50 84 L32 89 L32 84 L46 74 L45 50 L15 58 L15 52 L45 32 Z" fill="#111827"/>
+          </svg>`;
+        case 'ataque_maritimo':
+          return `<svg width="${size}" height="${size}" viewBox="0 0 100 100">
+            <rect x="42" y="18" width="16" height="10" fill="#cbd5e1" stroke="#111827" stroke-width="2"/>
+            <rect x="35" y="28" width="30" height="18" fill="#94a3b8" stroke="#111827" stroke-width="2"/>
+            <path d="M26 46 L74 46 L66 80 L34 80 Z" fill="#1e293b"/>
+            <ellipse cx="50" cy="83" rx="32" ry="4" fill="#94a3b8"/>
+          </svg>`;
+        case 'bloqueio_bandeiras':
+          return `<svg width="${size}" height="${size}" viewBox="0 0 100 100">
+            <line x1="28" y1="18" x2="28" y2="84" stroke="#5c3a21" stroke-width="3.5"/>
+            <path d="M30 24 Q52 18 74 26 L72 54 Q52 46 30 52 Z" fill="#f8fafc"/>
+            <circle cx="52" cy="50" r="30" fill="none" stroke="#e11d48" stroke-width="8"/>
+            <line x1="31" y1="29" x2="73" y2="71" stroke="#e11d48" stroke-width="8"/>
+          </svg>`;
+        case 'reforco_10':
+          return `<svg width="${size}" height="${size}" viewBox="0 0 100 100">
+            <g fill="#0f172a">
+              <circle cx="24" cy="30" r="6"/><rect x="17" y="37" width="14" height="24" rx="4"/><rect x="19" y="60" width="4" height="22"/><rect x="25" y="60" width="4" height="22"/>
+              <circle cx="42" cy="28" r="6"/><rect x="35" y="35" width="14" height="25" rx="4"/><rect x="37" y="59" width="4" height="23"/><rect x="43" y="59" width="4" height="23"/>
+              <circle cx="60" cy="29" r="6"/><rect x="53" y="36" width="14" height="24" rx="4"/><rect x="55" y="59" width="4" height="23"/><rect x="61" y="59" width="4" height="23"/>
+              <circle cx="78" cy="27" r="6"/><rect x="71" y="34" width="14" height="26" rx="4"/><rect x="73" y="59" width="4" height="23"/><rect x="79" y="59" width="4" height="23"/>
+            </g>
+          </svg>`;
+        case 'ataque_nuclear':
+          return `<svg width="${size}" height="${size}" viewBox="0 0 100 100">
+            <rect x="38" y="26" width="24" height="46" rx="12" fill="#4d7c0f" stroke="#1a2e05" stroke-width="2"/>
+            <circle cx="50" cy="52" r="9" fill="#facc15" stroke="#1a2e05" stroke-width="1.5"/>
+          </svg>`;
+        default:
+          return '';
+      }
+    }
+
+    // =========================================================================
+    // 2. ESTADO DO JOGO & SUPABASE
+    // =========================================================================
+    const DEFAULT_STATE = {
+      updatedMapUrl: null,
+      unavailablePowers: {
+        aser: [],
+        issacar: [],
+        zebulom: []
+      },
+      // Registro de qual tribo acionou poder em cada data de batalha: { '2026-12-07': 'aser' }
+      battlePowerLockByDate: {},
+      battles: []
+    };
+
+    let state = loadLocal();
+    let sessionRole = null; // null | 'aser' | 'issacar' | 'zebulom' | 'admin'
+    let tribeStep = 'date'; // 'date' | 'battle'
+    let selectedBattleDate = getDefaultNextDate();
+    let lastGeneratedCard = null;
+    let supabaseClient = null;
+
+    function getDefaultNextDate() {
+      const d = new Date();
+      return d.toISOString().split('T')[0];
+    }
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem('rally_2_simple_state');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            ...structuredClone(DEFAULT_STATE),
+            ...parsed,
+            unavailablePowers: {
+              ...structuredClone(DEFAULT_STATE.unavailablePowers),
+              ...(parsed.unavailablePowers || {})
+            }
+          };
+        }
+      } catch (e) {}
+      return structuredClone(DEFAULT_STATE);
+    }
+
+    async function persistState() {
+      localStorage.setItem('rally_2_simple_state', JSON.stringify(state));
+      render();
+      if (supabaseClient) {
+        try {
+          await supabaseClient.from('rally_state').upsert({
+            id: 'rally_2_0',
+            payload: state,
+            updated_at: new Date().toISOString()
+          });
+        } catch (err) {
+          console.error('Erro Supabase:', err);
+        }
+      }
+    }
+
+    async function initSupabase() {
+      const url = localStorage.getItem('rally_sb_url');
+      const key = localStorage.getItem('rally_sb_key');
+      if (!url || !key || !window.supabase) return;
+      try {
+        supabaseClient = window.supabase.createClient(url, key);
+        const { data } = await supabaseClient.from('rally_state').select('payload').eq('id', 'rally_2_0').single();
+        if (data && data.payload) {
+          state = {
+            ...structuredClone(DEFAULT_STATE),
+            ...data.payload,
+            unavailablePowers: {
+              ...structuredClone(DEFAULT_STATE.unavailablePowers),
+              ...(data.payload.unavailablePowers || {})
+            }
+          };
+          localStorage.setItem('rally_2_simple_state', JSON.stringify(state));
+        }
+        supabaseClient
+          .channel('rally_2_0_channel')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'rally_state', filter: 'id=eq.rally_2_0' }, (payload) => {
+            if (payload.new && payload.new.payload) {
+              state = {
+                ...structuredClone(DEFAULT_STATE),
+                ...payload.new.payload,
+                unavailablePowers: {
+                  ...structuredClone(DEFAULT_STATE.unavailablePowers),
+                  ...(payload.new.payload.unavailablePowers || {})
+                }
+              };
+              localStorage.setItem('rally_2_simple_state', JSON.stringify(state));
+              render();
+            }
+          })
+          .subscribe();
+        document.getElementById('sync-status').innerHTML = '<span class="text-emerald-400">● Conectado ao Supabase</span>';
+      } catch (e) {
+        document.getElementById('sync-status').innerHTML = '<span class="text-amber-400">● Falha Supabase (Local)</span>';
+      }
+    }
+
+    // =========================================================================
+    // 3. LOGIN / NAVEGAÇÃO
+    // =========================================================================
+    function handleLogin(event) {
+      event.preventDefault();
+      const pass = document.getElementById('login-password').value.trim();
+      const role = LOGINS[pass];
+      const errEl = document.getElementById('login-error');
+      if (!role) {
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      sessionRole = role;
+      tribeStep = 'date';
+      lastGeneratedCard = null;
+      document.getElementById('header-session-actions').classList.remove('hidden');
+      render();
+    }
+
+    function logoutToLogin() {
+      sessionRole = null;
+      tribeStep = 'date';
+      lastGeneratedCard = null;
+      document.getElementById('header-session-actions').classList.add('hidden');
+      render();
+    }
+
+    function openMapZoom() {
+      if (!state.updatedMapUrl) return;
+      document.getElementById('zoomed-map-img').src = state.updatedMapUrl;
+      document.getElementById('map-zoom-modal').classList.remove('hidden');
+    }
+
+    function closeMapZoom() {
+      document.getElementById('map-zoom-modal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 4. FLUXO DA TRIBO (DATA -> ATAQUE + PODER + ATIVAR BATALHA + IMAGEM)
+    // =========================================================================
+    function enterBattleForm() {
+      const dateInput = document.getElementById('battle-date-input').value;
+      if (!dateInput) {
+        alert('Selecione a data da próxima batalha.');
+        return;
+      }
+      selectedBattleDate = dateInput;
+      tribeStep = 'battle';
+      lastGeneratedCard = null;
+      render();
+    }
+
+    function onPowerSelectChange(tribeId) {
+      const selectEl = document.getElementById('power-select');
+      const alertEl = document.getElementById('power-lock-alert');
+      const chosenPower = selectEl.value;
+
+      if (!chosenPower) {
+        alertEl.classList.add('hidden');
+        return;
+      }
+
+      const lockingTribe = state.battlePowerLockByDate[selectedBattleDate];
+      if (lockingTribe && lockingTribe !== tribeId) {
+        selectEl.value = '';
+        alertEl.textContent = 'Uma tribo já acionou um poder nesta batalha';
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+      }
+    }
+
+    async function activateBattle(tribeId) {
+      const uf = document.getElementById('target-state-select').value;
+      const targetTribe = document.getElementById('target-tribe-select').value;
+      const powerId = document.getElementById('power-select').value;
+      const alertEl = document.getElementById('power-lock-alert');
+
+      if (!uf) {
+        alert('Selecione o estado que deseja atacar.');
+        return;
+      }
+      if (!targetTribe) {
+        alert('Selecione a tribo que será atacada.');
+        return;
+      }
+
+      // Verifica novamente trava de 1 poder por batalha (por data)
+      const lockingTribe = state.battlePowerLockByDate[selectedBattleDate];
+      if (powerId && lockingTribe && lockingTribe !== tribeId) {
+        document.getElementById('power-select').value = '';
+        alertEl.textContent = 'Uma tribo já acionou um poder nesta batalha';
+        alertEl.classList.remove('hidden');
+        return;
+      }
+
+      const now = new Date();
+      const stamp = `${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR')}`;
+      const powerObj = powerId ? POWERS.find(p => p.id === powerId) : null;
+      const stateObj = STATES_NO_DF.find(s => s.uf === uf);
+
+      if (powerId) {
+        if (!state.unavailablePowers[tribeId].includes(powerId)) {
+          state.unavailablePowers[tribeId].push(powerId);
+        }
+        state.battlePowerLockByDate[selectedBattleDate] = tribeId;
+      }
+
+      const battleRecord = {
+        id: 'bat_' + Date.now(),
+        attackerTribe: tribeId,
+        battleDate: selectedBattleDate,
+        targetUf: uf,
+        targetStateName: stateObj ? stateObj.name : uf,
+        targetTribe: targetTribe,
+        powerId: powerId || null,
+        powerName: powerObj ? powerObj.name : 'Não usou poder',
+        registeredAt: stamp
+      };
+
+      state.battles.unshift(battleRecord);
+      lastGeneratedCard = battleRecord;
+      await persistState();
+    }
+
+    function formatDateBR(isoDate) {
+      if (!isoDate || !isoDate.includes('-')) return isoDate;
+      const [y, m, d] = isoDate.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function downloadBattleCardImage(record) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 1000;
+      const ctx = canvas.getContext('2d');
+
+      const atk = TRIBES[record.attackerTribe];
+      const def = TRIBES[record.targetTribe];
+
+      // Fundo escuro militar
+      ctx.fillStyle = '#151811';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Faixa superior com cor da tribo atacante
+      ctx.fillStyle = atk.color;
+      ctx.fillRect(0, 0, canvas.width, 150);
+
+      // Borda interna
+      ctx.strokeStyle = atk.color;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
+
+      // Título
+      ctx.fillStyle = atk.textDark ? '#141512' : '#ffffff';
+      ctx.font = 'bold 24px Oswald, sans-serif';
+      ctx.fillText('RALLY CONQUISTANDO O TERRITÓRIO 2.0', 44, 62);
+      ctx.font = 'bold 42px Oswald, sans-serif';
+      ctx.fillText(`BATALHA — TRIBO ${atk.upper}`, 44, 114);
+
+      // Data da batalha
+      ctx.fillStyle = '#23271d';
+      ctx.fillRect(44, 182, canvas.width - 88, 92);
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText('DATA DA BATALHA', 68, 216);
+      ctx.fillStyle = '#f5d076';
+      ctx.font = 'bold 34px Oswald, sans-serif';
+      ctx.fillText(formatDateBR(record.battleDate), 68, 256);
+
+      // Estado atacado
+      ctx.fillStyle = '#23271d';
+      ctx.fillRect(44, 298, canvas.width - 88, 125);
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText('ESTADO ATACADO', 68, 334);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 42px Oswald, sans-serif';
+      ctx.fillText(`${record.targetStateName.toUpperCase()} (${record.targetUf})`, 68, 392);
+
+      // Tribo atacada
+      ctx.fillStyle = '#23271d';
+      ctx.fillRect(44, 447, canvas.width - 88, 125);
+      ctx.fillStyle = '#a8a29e';
+      ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText('TRIBO ATACADA', 68, 483);
+      ctx.fillStyle = def ? def.color : '#ffffff';
+      ctx.font = 'bold 42px Oswald, sans-serif';
+      ctx.fillText(def ? def.upper : record.targetTribe.toUpperCase(), 68, 541);
+
+      // Poder utilizado
+      ctx.fillStyle = record.powerId ? '#3b2f13' : '#23271d';
+      ctx.fillRect(44, 596, canvas.width - 88, 145);
+      ctx.strokeStyle = record.powerId ? '#d1a54c' : '#44403c';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(44, 596, canvas.width - 88, 145);
+
+      ctx.fillStyle = '#d1a54c';
+      ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText('PODER UTILIZADO', 68, 634);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 38px Oswald, sans-serif';
+      ctx.fillText(record.powerName.toUpperCase(), 68, 696);
+
+      // Carimbo data e hora do registro
+      ctx.fillStyle = '#1c1f17';
+      ctx.fillRect(44, 775, canvas.width - 88, 110);
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '600 17px Inter, sans-serif';
+      ctx.fillText('CARIMBO OFICIAL DE REGISTRO (DATA E HORA)', 68, 814);
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 26px Inter, sans-serif';
+      ctx.fillText(record.registeredAt, 68, 856);
+
+      const link = document.createElement('a');
+      link.download = `batalha-${record.attackerTribe}-${record.targetUf}-${record.battleDate}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    // =========================================================================
+    // 5. AÇÕES DO ADM (MAPA ATUALIZADO, BLOQUEIO DE PODERES, RESET)
+    // =========================================================================
+    function handleMapUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        state.updatedMapUrl = reader.result;
+        await persistState();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function toggleAdminPowerUnavailable(tribeId, powerId) {
+      const list = state.unavailablePowers[tribeId];
+      const idx = list.indexOf(powerId);
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      } else {
+        list.push(powerId);
+      }
+      await persistState();
+    }
+
+    async function resetGame() {
+      if (!confirm('Deseja resetar o game (liberar todos os poderes das tribos e travas de batalha)?')) return;
+      state.unavailablePowers = { aser: [], issacar: [], zebulom: [] };
+      state.battlePowerLockByDate = {};
+      await persistState();
+    }
+
+    async function clearAllBattles() {
+      if (!confirm('Deseja apagar todos os cards de batalha registrados?')) return;
+      state.battles = [];
+      await persistState();
+    }
+
+    function saveSupabaseKeys() {
+      const url = document.getElementById('sb-url-input').value.trim();
+      const key = document.getElementById('sb-key-input').value.trim();
+      localStorage.setItem('rally_sb_url', url);
+      localStorage.setItem('rally_sb_key', key);
+      initSupabase();
+      persistState();
+      alert('Configuração do Supabase salva!');
+    }
+
+    // =========================================================================
+    // 6. RENDERIZAÇÃO
+    // =========================================================================
+    function render() {
+      const app = document.getElementById('app');
+      if (!sessionRole) {
+        app.innerHTML = renderLoginView();
+      } else if (sessionRole === 'admin') {
+        app.innerHTML = renderAdminView();
+      } else {
+        app.innerHTML = renderTribeView(sessionRole);
+      }
+    }
+
+    function renderLoginView() {
+      return `
+        <div class="max-w-md mx-auto mt-4 bg-[#191c14] border border-[#2f3426] rounded-2xl p-6 shadow-2xl">
+          <div class="flex justify-center gap-3 mb-4">
+            ${getTribeLogoSVG('aser', 64)}
+            ${getTribeLogoSVG('issacar', 64)}
+            ${getTribeLogoSVG('zebulom', 64)}
+          </div>
+          <h2 class="font-military text-2xl font-bold text-center text-[#e5c16c]">ACESSO AO SISTEMA</h2>
+          <p class="text-xs text-stone-400 text-center mt-1 mb-5">Digite a senha da sua tribo ou do comando administrativo.</p>
+
+          <form onsubmit="handleLogin(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold uppercase text-stone-300 mb-1.5">Senha de Acesso</label>
+              <input id="login-password" type="password" required placeholder="Ex: aser123, issacar123, zebulom123 ou adm123"
+                class="w-full px-4 py-3 rounded-xl bg-stone-900 border border-stone-700 text-white text-sm focus:outline-none focus:border-amber-400" />
+            </div>
+            <p id="login-error" class="hidden text-xs text-red-400 font-medium">Senha inválida. Verifique e tente novamente.</p>
+            <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-military font-bold text-base tracking-wide">
+              ENTRAR
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderUpdatedMapBlock() {
+      if (!state.updatedMapUrl) {
+        return `
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-4 mb-5 text-center">
+            <p class="font-military text-sm font-bold text-stone-300 uppercase">MAPA ATUALIZADO</p>
+            <p class="text-xs text-stone-500 mt-1">O ADM ainda não enviou a imagem do Mapa Atualizado.</p>
+          </div>
+        `;
+      }
+      return `
+        <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-3.5 mb-5 shadow-lg">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-military text-sm font-bold text-[#e5c16c] uppercase">MAPA ATUALIZADO (REFERÊNCIA)</span>
+            <button onclick="openMapZoom()" class="text-xs font-semibold text-amber-300 underline">Ampliar</button>
+          </div>
+          <img src="${state.updatedMapUrl}" alt="Mapa Atualizado" onclick="openMapZoom()"
+            class="w-full max-h-72 object-contain rounded-xl bg-stone-950 cursor-zoom-in border border-stone-800" />
+        </div>
+      `;
+    }
+
+    function renderTribeView(tribeId) {
+      const tribe = TRIBES[tribeId];
+      const unavailable = state.unavailablePowers[tribeId] || [];
+      const opponentTribes = Object.values(TRIBES).filter(t => t.id !== tribeId);
+
+      return `
+        <!-- 1. MAPA ATUALIZADO SEMPRE LOGO ACIMA (CELULAR) -->
+        ${renderUpdatedMapBlock()}
+
+        <!-- CABEÇALHO DA TRIBO -->
+        <div class="rounded-2xl p-4 mb-5 flex items-center gap-3.5 shadow-lg border border-white/10"
+          style="background:${tribe.color}; color:${tribe.textDark ? '#141512' : '#ffffff'}">
+          ${getTribeLogoSVG(tribeId, 64)}
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider opacity-80">TRIBO LOGADA</p>
+            <h2 class="font-military text-2xl font-bold leading-tight">${tribe.upper}</h2>
+          </div>
+        </div>
+
+        ${tribeStep === 'date' ? `
+          <!-- ETAPA 1: SELECIONAR DATA DA PRÓXIMA BATALHA E ENTRAR -->
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 shadow-xl space-y-4">
+            <h3 class="font-military text-xl font-bold text-white">DATA DA PRÓXIMA BATALHA</h3>
+            <div>
+              <label class="block text-xs text-stone-400 mb-1.5">Escolha a data da batalha</label>
+              <input id="battle-date-input" type="date" value="${selectedBattleDate}"
+                class="w-full px-4 py-3 rounded-xl bg-stone-900 border border-stone-700 text-white text-sm focus:outline-none focus:border-amber-400" />
+            </div>
+            <button onclick="enterBattleForm()" class="w-full py-3 rounded-xl font-military font-bold text-base uppercase tracking-wide shadow-md"
+              style="background:${tribe.color}; color:${tribe.textDark ? '#141512' : '#ffffff'}">
+              ENTRAR NA BATALHA →
+            </button>
+          </div>
+        ` : `
+          <!-- ETAPA 2: CARD DE BATALHA -->
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 shadow-xl space-y-4">
+            <div class="flex items-center justify-between gap-2 border-b border-stone-800 pb-3">
+              <div>
+                <span class="text-[11px] uppercase text-stone-400 block">Batalha selecionada</span>
+                <strong class="font-military text-lg text-[#e5c16c]">${formatDateBR(selectedBattleDate)}</strong>
+              </div>
+              <button onclick="tribeStep='date'; render();" class="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-semibold">
+                Trocar Data
+              </button>
+            </div>
+
+            <!-- ESTADO A ATACAR (26 ESTADOS, EXCETO DF) -->
+            <div>
+              <label class="block text-xs font-semibold text-stone-300 mb-1.5">Estado que deseja atacar (26 estados — sem DF)</label>
+              <select id="target-state-select" class="w-full px-3.5 py-3 rounded-xl bg-stone-900 border border-stone-700 text-white text-sm">
+                <option value="">Selecione o estado...</option>
+                ${STATES_NO_DF.map(s => `<option value="${s.uf}">${s.name} (${s.uf})</option>`).join('')}
+              </select>
+            </div>
+
+            <!-- TRIBO ATACADA -->
+            <div>
+              <label class="block text-xs font-semibold text-stone-300 mb-1.5">Tribo que será atacada</label>
+              <select id="target-tribe-select" class="w-full px-3.5 py-3 rounded-xl bg-stone-900 border border-stone-700 text-white text-sm">
+                <option value="">Selecione a tribo...</option>
+                ${opponentTribes.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}
+              </select>
+            </div>
+
+            <!-- SELETOR DE PODER COM OPÇÃO "NÃO USAR" -->
+            <div>
+              <label class="block text-xs font-semibold text-stone-300 mb-1.5">Poder</label>
+              <select id="power-select" onchange="onPowerSelectChange('${tribeId}')"
+                class="w-full px-3.5 py-3 rounded-xl bg-stone-900 border border-stone-700 text-white text-sm">
+                <option value="">Não usar</option>
+                ${POWERS.map(p => {
+                  const isUsed = unavailable.includes(p.id);
+                  return `<option value="${p.id}" ${isUsed ? 'disabled' : ''}>${p.name}${isUsed ? ' (Indisponível)' : ''}</option>`;
+                }).join('')}
+              </select>
+              <p id="power-lock-alert" class="hidden mt-2 p-2.5 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs font-semibold">
+                Uma tribo já acionou um poder nesta batalha
+              </p>
+            </div>
+
+            <!-- VISUAL RÁPIDO DOS PODERES DA TRIBO (APAGADOS SE USADOS/BLOQUEADOS) -->
+            <div>
+              <p class="text-[11px] uppercase tracking-wider text-stone-400 mb-2">Seus Poderes (apagados após uso ou bloqueio do ADM)</p>
+              <div class="grid grid-cols-3 gap-2">
+                ${POWERS.map(p => {
+                  const isUsed = unavailable.includes(p.id);
+                  return `
+                    <div class="power-badge rounded-xl p-2 text-center ${isUsed ? 'power-disabled' : ''}">
+                      <div class="flex justify-center">${getPowerSVG(p.id, 34)}</div>
+                      <p class="font-military text-[11px] font-bold text-stone-950 leading-tight mt-1">${p.name}</p>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- BOTÃO ATIVAR BATALHA -->
+            <button onclick="activateBattle('${tribeId}')"
+              class="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-military font-bold text-lg tracking-wider shadow-lg">
+              ATIVAR BATALHA
+            </button>
+          </div>
+
+          ${lastGeneratedCard ? renderBattleResultCard(lastGeneratedCard) : ''}
+        `}
+      `;
+    }
+
+    function renderBattleResultCard(record) {
+      const atk = TRIBES[record.attackerTribe];
+      const def = TRIBES[record.targetTribe];
+      return `
+        <div class="mt-5 bg-[#191c14] border-2 rounded-2xl p-5 shadow-2xl" style="border-color:${atk.color}">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-stone-800">
+            <div class="flex items-center gap-2.5">
+              ${getTribeLogoSVG(record.attackerTribe, 46)}
+              <div>
+                <p class="text-[11px] uppercase text-stone-400">Card da Batalha Gerado</p>
+                <h4 class="font-military text-xl font-bold text-white">TRIBO ${atk.upper}</h4>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-xs font-bold text-amber-300">
+              ${formatDateBR(record.battleDate)}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-4 text-sm">
+            <div class="p-3 rounded-xl bg-stone-900/90 border border-stone-800">
+              <span class="text-[11px] text-stone-400 block">Estado Atacado</span>
+              <strong class="font-bold text-white">${record.targetStateName} (${record.targetUf})</strong>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-900/90 border border-stone-800">
+              <span class="text-[11px] text-stone-400 block">Tribo Atacada</span>
+              <strong class="font-bold" style="color:${def ? def.color : '#fff'}">${def ? def.name : record.targetTribe}</strong>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-900/90 border border-stone-800">
+              <span class="text-[11px] text-stone-400 block">Poder</span>
+              <strong class="font-bold text-amber-300">${record.powerName}</strong>
+            </div>
+          </div>
+
+          <p class="text-xs text-emerald-400 font-medium mb-4">
+            Carimbo de registro: ${record.registeredAt}
+          </p>
+
+          <button onclick='downloadBattleCardImage(${JSON.stringify(record)})'
+            class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-military font-bold text-base tracking-wide">
+            BAIXAR IMAGEM DO CARD
+          </button>
+        </div>
+      `;
+    }
+
+    function renderAdminView() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-xs uppercase font-bold text-amber-400">Painel Administrativo</p>
+              <h2 class="font-military text-2xl font-bold text-white">COMANDO DO RALLY</h2>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="resetGame()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 text-xs font-bold">
+                Resetar Game
+              </button>
+              <button onclick="clearAllBattles()" class="px-3.5 py-2 rounded-xl bg-red-900/70 hover:bg-red-800 border border-red-700 text-xs font-bold">
+                Limpar Batalhas
+              </button>
+            </div>
+          </div>
+
+          <!-- 1. UPLOAD DO MAPA ATUALIZADO -->
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 space-y-3">
+            <h3 class="font-military text-lg font-bold text-[#e5c16c]">MAPA ATUALIZADO</h3>
+            <p class="text-xs text-stone-400">Envie a imagem atualizada após as batalhas. Ela aparecerá automaticamente no topo para todas as tribos.</p>
+            <input type="file" accept="image/*" onchange="handleMapUpload(event)"
+              class="block w-full text-xs text-stone-300 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-stone-950 hover:file:bg-amber-400 cursor-pointer" />
+            ${state.updatedMapUrl ? `
+              <img src="${state.updatedMapUrl}" alt="Prévia Mapa Atualizado" class="w-full max-h-64 object-contain rounded-xl bg-stone-950 border border-stone-800 mt-2" />
+            ` : ''}
+          </div>
+
+          <!-- 2. PODERES DE CADA TRIBO + OPÇÃO DE IMPOSSIBILITAR PODER -->
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 space-y-4">
+            <div>
+              <h3 class="font-military text-lg font-bold text-white">PODERES POR TRIBO</h3>
+              <p class="text-xs text-stone-400">Veja quais poderes já foram utilizados e clique para impossibilitar (ou reativar) um poder de qualquer tribo.</p>
+            </div>
+
+            <div class="space-y-4">
+              ${Object.values(TRIBES).map(t => {
+                const usedList = state.unavailablePowers[t.id] || [];
+                return `
+                  <div class="p-4 rounded-xl bg-stone-900/90 border border-stone-800">
+                    <div class="flex items-center gap-2.5 mb-3">
+                      ${getTribeLogoSVG(t.id, 38)}
+                      <strong class="font-military text-lg" style="color:${t.color}">${t.upper}</strong>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      ${POWERS.map(p => {
+                        const isBlockedOrUsed = usedList.includes(p.id);
+                        return `
+                          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-stone-950 border ${isBlockedOrUsed ? 'border-red-900/60 opacity-75' : 'border-stone-800'}">
+                            <span class="text-xs font-semibold ${isBlockedOrUsed ? 'line-through text-stone-500' : 'text-stone-200'}">${p.name}</span>
+                            <button onclick="toggleAdminPowerUnavailable('${t.id}', '${p.id}')"
+                              class="px-2.5 py-1 rounded-md text-[11px] font-bold ${isBlockedOrUsed ? 'bg-stone-800 text-emerald-300 hover:bg-stone-700' : 'bg-red-600/80 text-white hover:bg-red-600'}">
+                              ${isBlockedOrUsed ? 'Liberar' : 'Impossibilitar'}
+                            </button>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 3. CARDS DE BATALHA DE TODAS AS TRIBOS -->
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 space-y-3">
+            <h3 class="font-military text-lg font-bold text-white">CARDS DE BATALHA DE TODAS AS TRIBOS (${state.battles.length})</h3>
+            ${state.battles.length === 0 ? `
+              <p class="text-xs text-stone-500">Nenhuma batalha ativada até o momento.</p>
+            ` : `
+              <div class="space-y-3">
+                ${state.battles.map(b => {
+                  const atk = TRIBES[b.attackerTribe];
+                  const def = TRIBES[b.targetTribe];
+                  return `
+                    <div class="p-4 rounded-xl bg-stone-900 border-l-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-left-color:${atk.color}">
+                      <div class="space-y-1 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-military text-base font-bold" style="color:${atk.color}">TRIBO ${atk.upper}</span>
+                          <span class="px-2 py-0.5 rounded bg-stone-800 text-amber-300 font-semibold">Data: ${formatDateBR(b.battleDate)}</span>
+                        </div>
+                        <p class="text-stone-200">
+                          Atacou <strong>${b.targetStateName} (${b.targetUf})</strong> — Tribo alvo: <strong style="color:${def ? def.color : '#fff'}">${def ? def.name : b.targetTribe}</strong>
+                        </p>
+                        <p class="text-amber-300 font-semibold">Poder: ${b.powerName}</p>
+                        <p class="text-[11px] text-emerald-400">Carimbo: ${b.registeredAt}</p>
+                      </div>
+                      <button onclick='downloadBattleCardImage(${JSON.stringify(b)})'
+                        class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs font-bold shrink-0">
+                        Baixar PNG
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- 4. CONFIGURAÇÃO SUPABASE -->
+          <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 space-y-3">
+            <h3 class="font-military text-base font-bold text-emerald-400">SINCRONIZAÇÃO SUPABASE</h3>
+            <input id="sb-url-input" type="text" value="${localStorage.getItem('rally_sb_url') || ''}" placeholder="https://SEU-PROJETO.supabase.co"
+              class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-xs" />
+            <input id="sb-key-input" type="password" value="${localStorage.getItem('rally_sb_key') || ''}" placeholder="Supabase Anon Key"
+              class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-xs" />
+            <button onclick="saveSupabaseKeys()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold text-xs">
+              Salvar Conexão Supabase
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    initSupabase();
+    render();
+  </script>
+</body>
+</html>
