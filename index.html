@@ -241,6 +241,7 @@
     // =========================================================================
     const DEFAULT_STATE = {
       updatedMapUrl: null,
+      mapUpdatedAt: null,
       unavailablePowers: {
         aser: [],
         issacar: [],
@@ -572,6 +573,7 @@
       const reader = new FileReader();
       reader.onload = async () => {
         state.updatedMapUrl = reader.result;
+        state.mapUpdatedAt = new Date().toLocaleString('pt-BR');
         await persistState();
       };
       reader.readAsDataURL(file);
@@ -849,7 +851,9 @@
             <p class="text-xs text-stone-400">Envie a imagem atualizada após as batalhas. Ela aparecerá automaticamente no topo para todas as tribos.</p>
             <input type="file" accept="image/*" onchange="handleMapUpload(event)"
               class="block w-full text-xs text-stone-300 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-stone-950 hover:file:bg-amber-400 cursor-pointer" />
+            <p class="text-[11px] text-stone-500">Obs: depois de enviar, este campo sempre volta a mostrar "Nenhum arquivo escolhido" — isso é normal. O envio funcionou se a prévia abaixo mudar e a data/hora aparecer.</p>
             ${state.updatedMapUrl ? `
+              <p class="text-xs text-emerald-400 font-semibold">✓ Mapa enviado${state.mapUpdatedAt ? ` em ${state.mapUpdatedAt}` : ''}</p>
               <img src="${state.updatedMapUrl}" alt="Prévia Mapa Atualizado" class="w-full max-h-64 object-contain rounded-xl bg-stone-950 border border-stone-800 mt-2" />
             ` : ''}
           </div>
