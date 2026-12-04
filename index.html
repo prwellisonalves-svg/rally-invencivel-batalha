@@ -258,6 +258,10 @@
     let lastGeneratedCard = null;
     let supabaseClient = null;
 
+    // Conexão padrão com o Supabase do Gui (pode ser sobrescrita no painel ADM)
+    const DEFAULT_SUPABASE_URL = 'https://spieqosfssugylecxvik.supabase.co';
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_AGoI3F2XyQcAQ85ky1wewQ_LZjDJ29t';
+
     function getDefaultNextDate() {
       const d = new Date();
       return d.toISOString().split('T')[0];
@@ -298,8 +302,8 @@
     }
 
     async function initSupabase() {
-      const url = localStorage.getItem('rally_sb_url');
-      const key = localStorage.getItem('rally_sb_key');
+      const url = localStorage.getItem('rally_sb_url') || DEFAULT_SUPABASE_URL;
+      const key = localStorage.getItem('rally_sb_key') || DEFAULT_SUPABASE_ANON_KEY;
       if (!url || !key || !window.supabase) return;
       try {
         supabaseClient = window.supabase.createClient(url, key);
@@ -923,9 +927,9 @@
           <!-- 4. CONFIGURAÇÃO SUPABASE -->
           <div class="bg-[#191c14] border border-[#2f3426] rounded-2xl p-5 space-y-3">
             <h3 class="font-military text-base font-bold text-emerald-400">SINCRONIZAÇÃO SUPABASE</h3>
-            <input id="sb-url-input" type="text" value="${localStorage.getItem('rally_sb_url') || ''}" placeholder="https://SEU-PROJETO.supabase.co"
+            <input id="sb-url-input" type="text" value="${localStorage.getItem('rally_sb_url') || DEFAULT_SUPABASE_URL}" placeholder="https://SEU-PROJETO.supabase.co"
               class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-xs" />
-            <input id="sb-key-input" type="password" value="${localStorage.getItem('rally_sb_key') || ''}" placeholder="Supabase Anon Key"
+            <input id="sb-key-input" type="password" value="${localStorage.getItem('rally_sb_key') || DEFAULT_SUPABASE_ANON_KEY}" placeholder="Supabase Anon Key"
               class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-xs" />
             <button onclick="saveSupabaseKeys()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold text-xs">
               Salvar Conexão Supabase
