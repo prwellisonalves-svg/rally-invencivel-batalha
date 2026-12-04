@@ -302,9 +302,17 @@
       }
     }
 
+    function normalizeSupabaseUrl(raw) {
+      if (!raw) return raw;
+      // Remove espaços e um eventual sufixo "/rest/v1" colado por engano
+      // (é o que aparece na tela "URL da API" do Supabase, mas o cliente
+      // supabase-js já espera só a URL base do projeto).
+      return raw.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    }
+
     async function initSupabase() {
-      const url = localStorage.getItem('rally_sb_url') || DEFAULT_SUPABASE_URL;
-      const key = localStorage.getItem('rally_sb_key') || DEFAULT_SUPABASE_ANON_KEY;
+      const url = normalizeSupabaseUrl(localStorage.getItem('rally_sb_url') || DEFAULT_SUPABASE_URL);
+      const key = (localStorage.getItem('rally_sb_key') || DEFAULT_SUPABASE_ANON_KEY).trim();
       if (!url || !key || !window.supabase) return;
       try {
         supabaseClient = window.supabase.createClient(url, key);
@@ -604,7 +612,7 @@
     }
 
     function saveSupabaseKeys() {
-      const url = document.getElementById('sb-url-input').value.trim();
+      const url = normalizeSupabaseUrl(document.getElementById('sb-url-input').value.trim());
       const key = document.getElementById('sb-key-input').value.trim();
       localStorage.setItem('rally_sb_url', url);
       localStorage.setItem('rally_sb_key', key);
