@@ -1,0 +1,11 @@
+{
+  "appId": "com.fju.rally.territorio",
+  "appName": "Rally 2.0",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#11130e"
+  }
+}

@@ -1,0 +1,94 @@
+name: Build Android APK & Icons
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm install
+
+      - name: Generate web and Android icons from icon.svg
+        working-directory: mobile
+        run: |
+          mkdir -p scripts/fonts
+          curl -fsSL "https://github.com/google/fonts/raw/main/ofl/oswald/static/Oswald-Bold.ttf" -o scripts/fonts/Oswald-Bold.ttf || true
+          npm run icons
+
+      - name: Commit generated web PNG icons (if changed)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain icons/)" ]; then
+            git add icons/
+            git commit -m "chore: generate web and PWA PNG icons [skip ci]"
+            git push
+          fi
+
+      - name: Prepare Capacitor Android project
+        working-directory: mobile
+        env:
+          CI: 'true'
+          CAPACITOR_TELEMETRY: 'false'
+        run: |
+          npm run prepare:web
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+          npx capacitor-assets generate --android --iconBackgroundColor '#11130e' --splashBackgroundColor '#11130e'
+
+      - name: Build Debug APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Prepare APK output
+        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk rally-conquistando-territorio-2.0.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rally-conquistando-territorio-2.0-apk
+          path: rally-conquistando-territorio-2.0.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Rally Conquistando o Território 2.0 (APK)
+          body: |
+            APK gerado automaticamente a partir da branch `main`.
+            Baixe o arquivo `rally-conquistando-territorio-2.0.apk` abaixo e instale no Android.
+          files: rally-conquistando-territorio-2.0.apk
+          prerelease: false
+          make_latest: true
